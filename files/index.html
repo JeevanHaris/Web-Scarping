@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PriceTrack — Smart Price History Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --surface2: #1c1c26;
+    --border: #2a2a38;
+    --accent: #6c63ff;
+    --accent2: #ff6b6b;
+    --accent3: #ffd93d;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+    --green: #00e676;
+    --red: #ff5252;
+    --orange: #ff9800;
+    --radius: 16px;
+    --font-head: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── BG GRID ── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(108,99,255,.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(108,99,255,.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── GLOW ORBS ── */
+  .orb {
+    position: fixed;
+    border-radius: 50%;
+    filter: blur(120px);
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.25;
+  }
+  .orb-1 { width: 600px; height: 600px; background: var(--accent); top: -200px; left: -200px; }
+  .orb-2 { width: 400px; height: 400px; background: var(--accent2); bottom: -100px; right: -100px; }
+
+  /* ── HEADER ── */
+  header {
+    position: relative; z-index: 10;
+    padding: 28px 40px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    background: rgba(10,10,15,.7);
+    position: sticky; top: 0;
+  }
+
+  .logo {
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 1.6rem;
+    display: flex; align-items: center; gap: 10px;
+    letter-spacing: -0.5px;
+  }
+  .logo-icon {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem;
+  }
+  .logo span.highlight { color: var(--accent); }
+
+  .header-badge {
+    font-size: .72rem;
+    padding: 4px 12px;
+    border: 1px solid var(--accent);
+    border-radius: 100px;
+    color: var(--accent);
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+
+  /* ── MAIN LAYOUT ── */
+  main {
+    position: relative; z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  /* ── HERO ── */
+  .hero {
+    text-align: center;
+    padding: 60px 20px 52px;
+  }
+  .hero-tag {
+    display: inline-block;
+    background: rgba(108,99,255,.15);
+    border: 1px solid rgba(108,99,255,.3);
+    color: #a78bfa;
+    font-size: .78rem;
+    padding: 6px 16px;
+    border-radius: 100px;
+    margin-bottom: 24px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .hero h1 {
+    font-family: var(--font-head);
+    font-size: clamp(2.4rem, 5vw, 4rem);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -1.5px;
+    margin-bottom: 16px;
+  }
+  .hero h1 em {
+    font-style: normal;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero p {
+    color: var(--muted);
+    font-size: 1.1rem;
+    max-width: 520px;
+    margin: 0 auto 40px;
+    line-height: 1.7;
+  }
+
+  /* ── SEARCH BAR ── */
+  .search-wrap {
+    display: flex;
+    max-width: 700px;
+    margin: 0 auto;
+    gap: 0;
+    background: var(--surface2);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    transition: border-color .2s;
+  }
+  .search-wrap:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(108,99,255,.15);
+  }
+  .search-wrap input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    padding: 16px 20px;
+    font-family: var(--font-body);
+    font-size: .95rem;
+    color: var(--text);
+  }
+  .search-wrap input::placeholder { color: var(--muted); }
+  .price-input-wrap {
+    display: flex;
+    align-items: center;
+    border-left: 1px solid var(--border);
+    padding: 0 16px;
+    gap: 6px;
+  }
+  .price-input-wrap span { color: var(--muted); font-size: .85rem; }
+  .price-input-wrap input {
+    width: 90px;
+    padding: 16px 8px 16px 0;
+  }
+  .search-btn {
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    font-family: var(--font-head);
+    font-weight: 700;
+    font-size: .9rem;
+    padding: 0 28px;
+    cursor: pointer;
+    transition: background .2s, transform .1s;
+    display: flex; align-items: center; gap: 8px;
+    letter-spacing: .03em;
+  }
+  .search-btn:hover { background: #8b83ff; }
+  .search-btn:active { transform: scale(.97); }
+  .search-btn .icon { font-size: 1.1rem; }
+
+  .demo-btn {
+    margin-top: 16px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 20px;
+    border-radius: 100px;
+    cursor: pointer;
+    font-family: var(--font-body);
+    font-size: .82rem;
+    transition: border-color .2s, color .2s;
+  }
+  .demo-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── LOADING ── */
+  .loading {
+    display: none;
+    text-align: center;
+    padding: 40px;
+    color: var(--muted);
+  }
+  .spinner {
+    width: 40px; height: 40px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+    margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── RESULT CARD ── */
+  #result { display: none; }
+
+  .product-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: start;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px;
+    margin-bottom: 20px;
+    animation: fadeUp .4s ease;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .product-name {
+    font-family: var(--font-head);
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 8px;
+    line-height: 1.3;
+  }
+  .product-meta {
+    display: flex; gap: 12px; flex-wrap: wrap;
+    margin-bottom: 16px;
+  }
+  .badge {
+    font-size: .72rem;
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .badge-platform { background: rgba(108,99,255,.15); color: #a78bfa; }
+  .badge-tracked { background: rgba(0,230,118,.1); color: var(--green); }
+
+  .price-now {
+    font-family: var(--font-head);
+    font-size: 2.4rem;
+    font-weight: 800;
+    letter-spacing: -1px;
+    color: var(--text);
+  }
+  .price-now .currency { font-size: 1.5rem; color: var(--muted); }
+
+  /* ── VERDICT CARD ── */
+  .verdict-card {
+    border-radius: var(--radius);
+    padding: 24px 28px;
+    display: flex; gap: 20px; align-items: center;
+    margin-bottom: 20px;
+    border: 1px solid;
+    animation: fadeUp .4s ease .1s both;
+  }
+  .verdict-emoji { font-size: 2.5rem; }
+  .verdict-text h3 {
+    font-family: var(--font-head);
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .verdict-text p { color: var(--muted); font-size: .9rem; }
+
+  /* ── SCORE RING ── */
+  .score-wrap {
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .score-ring {
+    width: 80px; height: 80px;
+    position: relative;
+  }
+  .score-ring svg { transform: rotate(-90deg); }
+  .score-ring circle {
+    fill: none;
+    stroke-width: 6;
+    stroke-linecap: round;
+  }
+  .score-ring .track { stroke: rgba(255,255,255,.08); }
+  .score-ring .fill {
+    stroke-dasharray: 220;
+    stroke-dashoffset: 220;
+    transition: stroke-dashoffset 1.2s cubic-bezier(.4,0,.2,1);
+  }
+  .score-number {
+    position: absolute;
+    inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-head);
+    font-weight: 800;
+    font-size: 1.3rem;
+  }
+  .score-label { font-size: .72rem; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+
+  /* ── STATS GRID ── */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+    animation: fadeUp .4s ease .2s both;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+  }
+  .stat-label {
+    font-size: .72rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .stat-value {
+    font-family: var(--font-head);
+    font-size: 1.3rem;
+    font-weight: 700;
+  }
+  .stat-value.green { color: var(--green); }
+  .stat-value.red { color: var(--red); }
+  .stat-value.orange { color: var(--orange); }
+
+  /* ── CHART ── */
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px 28px;
+    margin-bottom: 20px;
+    animation: fadeUp .4s ease .3s both;
+  }
+  .chart-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .chart-title {
+    font-family: var(--font-head);
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: -.3px;
+  }
+  .chart-filters { display: flex; gap: 6px; }
+  .filter-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 6px 14px;
+    border-radius: 8px;
+    font-size: .78rem;
+    cursor: pointer;
+    font-family: var(--font-body);
+    transition: all .15s;
+  }
+  .filter-btn.active, .filter-btn:hover {
+    background: rgba(108,99,255,.15);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .chart-wrap { height: 280px; position: relative; }
+
+  /* ── TRACKED LIST ── */
+  .section-title {
+    font-family: var(--font-head);
+    font-size: 1.3rem;
+    font-weight: 700;
+    margin-bottom: 20px;
+    margin-top: 40px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-title .count {
+    font-size: .8rem;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 3px 10px;
+    border-radius: 100px;
+    font-weight: 500;
+  }
+
+  .product-list { display: grid; gap: 12px; }
+  .product-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 16px;
+    cursor: pointer;
+    transition: border-color .2s, background .2s, transform .15s;
+  }
+  .product-item:hover {
+    border-color: var(--accent);
+    background: var(--surface2);
+    transform: translateY(-1px);
+  }
+  .product-item-name {
+    font-weight: 500;
+    font-size: .93rem;
+    margin-bottom: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .product-item-meta { font-size: .78rem; color: var(--muted); }
+
+  .product-item-right { text-align: right; flex-shrink: 0; }
+  .product-item-price {
+    font-family: var(--font-head);
+    font-weight: 700;
+    font-size: 1.1rem;
+    margin-bottom: 4px;
+  }
+  .rating-pill {
+    font-size: .65rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 100px;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    display: inline-block;
+  }
+
+  .delete-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 5px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: .75rem;
+    transition: all .15s;
+  }
+  .delete-btn:hover { border-color: var(--red); color: var(--red); }
+
+  /* ── TOAST ── */
+  .toast {
+    position: fixed;
+    bottom: 30px;
+    right: 30px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 20px;
+    font-size: .88rem;
+    z-index: 1000;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all .3s cubic-bezier(.34,1.56,.64,1);
+    max-width: 320px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 600px) {
+    header { padding: 18px 20px; }
+    main { padding: 24px 16px 60px; }
+    .hero h1 { font-size: 2rem; }
+    .search-wrap { flex-direction: column; border-radius: 12px; }
+    .price-input-wrap { border-left: none; border-top: 1px solid var(--border); }
+    .search-btn { width: 100%; justify-content: center; padding: 14px; }
+    .product-header { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📈</div>
+    Price<span class="highlight">Track</span>
+  </div>
+  <span class="header-badge">Live Price Intel</span>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="hero-tag">⚡ Smart Buy Decisions</div>
+    <h1>Know the <em>perfect moment</em><br/>to hit Buy Now</h1>
+    <p>Track price history for any Amazon or Flipkart product. See trends, get buy ratings, and never overpay again.</p>
+
+    <div class="search-wrap">
+      <input type="text" id="urlInput" placeholder="Paste Amazon / Flipkart product URL…" />
+      <div class="price-input-wrap">
+        <span>₹</span>
+        <input type="number" id="priceInput" placeholder="Price" min="0" />
+      </div>
+      <button class="search-btn" onclick="trackProduct()">
+        <span class="icon">🔍</span> Track
+      </button>
+    </div>
+    <div style="margin-top:12px">
+      <button class="demo-btn" onclick="loadDemo()">✨ Load demo products</button>
+    </div>
+  </section>
+
+  <!-- LOADING -->
+  <div class="loading" id="loading">
+    <div class="spinner"></div>
+    <p>Fetching price history…</p>
+  </div>
+
+  <!-- RESULT -->
+  <div id="result">
+    <div class="product-header" id="productHeader">
+      <div>
+        <div class="product-meta" id="productMeta"></div>
+        <div class="product-name" id="productName"></div>
+        <div class="price-now" id="productPrice"></div>
+      </div>
+      <div style="text-align:right">
+        <button class="delete-btn" id="deleteBtn" onclick="deleteProduct()">🗑 Remove</button>
+      </div>
+    </div>
+
+    <!-- VERDICT -->
+    <div class="verdict-card" id="verdictCard">
+      <div class="verdict-emoji" id="verdictEmoji"></div>
+      <div class="verdict-text" style="flex:1">
+        <h3 id="verdictRating"></h3>
+        <p id="verdictText"></p>
+      </div>
+      <div class="score-wrap">
+        <div class="score-ring">
+          <svg viewBox="0 0 80 80" width="80" height="80">
+            <circle class="track" cx="40" cy="40" r="35"/>
+            <circle class="fill" id="scoreCircle" cx="40" cy="40" r="35"/>
+          </svg>
+          <div class="score-number" id="scoreNumber"></div>
+        </div>
+        <div class="score-label">Buy Score</div>
+      </div>
+    </div>
+
+    <!-- STATS -->
+    <div class="stats-grid" id="statsGrid"></div>
+
+    <!-- CHART -->
+    <div class="chart-card">
+      <div class="chart-header">
+        <div class="chart-title">180-Day Price History</div>
+        <div class="chart-filters">
+          <button class="filter-btn active" onclick="setRange(30, this)">1M</button>
+          <button class="filter-btn" onclick="setRange(90, this)">3M</button>
+          <button class="filter-btn" onclick="setRange(180, this)">6M</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="priceChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- TRACKED PRODUCTS -->
+  <div id="trackedSection" style="display:none">
+    <div class="section-title">
+      Tracked Products <span class="count" id="trackedCount">0</span>
+    </div>
+    <div class="product-list" id="productList"></div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = 'http://localhost:8000';
+let chart = null;
+let currentProduct = null;
+let fullHistory = [];
+
+// ── API helpers ──────────────────────────────────────────────────────────
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: {'Content-Type': 'application/json'},
+    ...opts
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// ── Track ────────────────────────────────────────────────────────────────
+
+async function trackProduct() {
+  const url = document.getElementById('urlInput').value.trim();
+  const priceRaw = document.getElementById('priceInput').value.trim();
+  if (!url) { showToast('⚠️ Please enter a product URL'); return; }
+
+  showLoading(true);
+  try {
+    const body = { url };
+    if (priceRaw) body.current_price = parseFloat(priceRaw);
+    const data = await api('/api/track', {
+      method: 'POST',
+      body: JSON.stringify(body)
+    });
+    showResult(data);
+    loadTrackedList();
+    showToast(data.cached ? '📌 Product already tracked' : '✅ Product added to tracker!');
+  } catch (e) {
+    showToast('❌ Error: ' + e.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ── Load Demo ────────────────────────────────────────────────────────────
+
+async function loadDemo() {
+  showLoading(true);
+  try {
+    await api('/api/demo-products');
+    await loadTrackedList();
+    showToast('✨ Demo products loaded!');
+  } catch(e) {
+    showToast('❌ ' + e.message);
+  } finally {
+    showLoading(false);
+  }
+}
+
+// ── Show Result ──────────────────────────────────────────────────────────
+
+function showResult(data) {
+  currentProduct = data;
+  fullHistory = data.history || [];
+  document.getElementById('result').style.display = 'block';
+
+  // Header
+  document.getElementById('productName').textContent = data.name;
+  document.getElementById('productPrice').innerHTML =
+    `<span class="currency">${data.currency}</span>${data.current_price.toLocaleString('en-IN')}`;
+  document.getElementById('deleteBtn').dataset.id = data.id;
+
+  const meta = document.getElementById('productMeta');
+  meta.innerHTML = `
+    <span class="badge badge-platform">${data.platform}</span>
+    <span class="badge badge-tracked">Tracked since ${data.tracked_since}</span>
+  `;
+
+  // Verdict
+  const a = data.analysis;
+  const verdictCard = document.getElementById('verdictCard');
+  verdictCard.style.background = a.color + '14';
+  verdictCard.style.borderColor = a.color + '44';
+
+  const emojis = { EXCELLENT:'🔥', GOOD:'✅', AVERAGE:'⚖️', HIGH:'⚠️', OVERPRICED:'❌' };
+  document.getElementById('verdictEmoji').textContent = emojis[a.rating] || '📊';
+  document.getElementById('verdictRating').textContent = a.rating;
+  document.getElementById('verdictRating').style.color = a.color;
+  document.getElementById('verdictText').textContent = a.verdict.replace(/^[^\s]+\s/, '');
+
+  // Score ring
+  const score = a.score;
+  document.getElementById('scoreNumber').textContent = score;
+  document.getElementById('scoreNumber').style.color = a.color;
+  const circle = document.getElementById('scoreCircle');
+  circle.style.stroke = a.color;
+  // Circumference = 2πr = 2*π*35 ≈ 219.9
+  const circ = 2 * Math.PI * 35;
+  setTimeout(() => {
+    circle.style.strokeDashoffset = circ - (score / 100) * circ;
+  }, 100);
+
+  // Stats
+  const stats = [
+    { label: '📉 All-Time Low', value: `₹${a.all_time_low.toLocaleString('en-IN')}`, cls: 'green' },
+    { label: '📈 All-Time High', value: `₹${a.all_time_high.toLocaleString('en-IN')}`, cls: 'red' },
+    { label: '📊 Avg (All Time)', value: `₹${a.avg_price.toLocaleString('en-IN')}`, cls: '' },
+    { label: '📅 Avg (30 Days)', value: `₹${a.avg_30_day.toLocaleString('en-IN')}`, cls: '' },
+    { label: '💰 Saved vs High', value: `₹${a.savings_from_high.toLocaleString('en-IN')}`, cls: 'green' },
+    { label: '📍 Price Percentile', value: `${a.percentile}%`, cls: a.percentile < 35 ? 'green' : a.percentile > 65 ? 'red' : 'orange' },
+  ];
+
+  document.getElementById('statsGrid').innerHTML = stats.map(s => `
+    <div class="stat-card">
+      <div class="stat-label">${s.label}</div>
+      <div class="stat-value ${s.cls}">${s.value}</div>
+    </div>
+  `).join('');
+
+  setRange(30, document.querySelector('.filter-btn.active'));
+  document.getElementById('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ── Chart ────────────────────────────────────────────────────────────────
+
+function setRange(days, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const slice = fullHistory.slice(-days);
+  renderChart(slice);
+}
+
+function renderChart(history) {
+  const labels = history.map(h => h.date);
+  const prices = history.map(h => h.price);
+  const salePoints = history.map(h => h.is_sale ? h.price : null);
+
+  const ctx = document.getElementById('priceChart').getContext('2d');
+
+  if (chart) { chart.destroy(); }
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 280);
+  gradient.addColorStop(0, 'rgba(108,99,255,0.25)');
+  gradient.addColorStop(1, 'rgba(108,99,255,0.0)');
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Price (₹)',
+          data: prices,
+          borderColor: '#6c63ff',
+          backgroundColor: gradient,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+          pointHoverRadius: 5,
+          borderWidth: 2.5,
+        },
+        {
+          label: 'Sale Price',
+          data: salePoints,
+          borderColor: 'transparent',
+          backgroundColor: '#ff6b6b',
+          pointRadius: 6,
+          pointHoverRadius: 8,
+          pointStyle: 'rectRot',
+          showLine: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: {
+            color: '#6b6b80',
+            font: { family: 'DM Sans', size: 11 },
+            boxWidth: 12,
+          }
+        },
+        tooltip: {
+          backgroundColor: '#1c1c26',
+          borderColor: '#2a2a38',
+          borderWidth: 1,
+          titleColor: '#e8e8f0',
+          bodyColor: '#a0a0b0',
+          padding: 12,
+          callbacks: {
+            label: ctx => ` ₹${ctx.parsed.y.toLocaleString('en-IN')}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,.04)' },
+          ticks: {
+            color: '#6b6b80',
+            maxTicksLimit: 8,
+            font: { family: 'DM Sans', size: 11 }
+          }
+        },
+        y: {
+          grid: { color: 'rgba(255,255,255,.04)' },
+          ticks: {
+            color: '#6b6b80',
+            font: { family: 'DM Sans', size: 11 },
+            callback: v => '₹' + v.toLocaleString('en-IN')
+          }
+        }
+      }
+    }
+  });
+}
+
+// ── Tracked List ─────────────────────────────────────────────────────────
+
+async function loadTrackedList() {
+  try {
+    const products = await api('/api/products');
+    const section = document.getElementById('trackedSection');
+    const list = document.getElementById('productList');
+    const cnt = document.getElementById('trackedCount');
+
+    if (products.length === 0) { section.style.display = 'none'; return; }
+    section.style.display = 'block';
+    cnt.textContent = products.length;
+
+    const ratingColors = {
+      EXCELLENT: '#00e676', GOOD: '#69f0ae',
+      AVERAGE: '#ffd740', HIGH: '#ff9800', OVERPRICED: '#ff5252'
+    };
+
+    list.innerHTML = products.map(p => {
+      const a = p.analysis;
+      const col = ratingColors[a.rating] || '#fff';
+      return `
+        <div class="product-item" onclick="viewProduct('${p.id}')">
+          <div style="min-width:0">
+            <div class="product-item-name">${p.name}</div>
+            <div class="product-item-meta">${p.platform} · Tracked since ${p.tracked_since}</div>
+          </div>
+          <div class="product-item-right">
+            <div class="product-item-price">₹${p.current_price.toLocaleString('en-IN')}</div>
+            <span class="rating-pill" style="background:${col}22;color:${col}">${a.rating}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch(e) { /* silent */ }
+}
+
+async function viewProduct(id) {
+  showLoading(true);
+  try {
+    const data = await api(`/api/product/${id}`);
+    showResult(data);
+  } catch(e) { showToast('❌ ' + e.message); }
+  finally { showLoading(false); }
+}
+
+async function deleteProduct() {
+  const id = document.getElementById('deleteBtn').dataset.id;
+  if (!id) return;
+  await api(`/api/product/${id}`, { method: 'DELETE' });
+  document.getElementById('result').style.display = 'none';
+  loadTrackedList();
+  showToast('🗑 Product removed');
+}
+
+// ── UI Helpers ───────────────────────────────────────────────────────────
+
+function showLoading(v) {
+  document.getElementById('loading').style.display = v ? 'block' : 'none';
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ── Enter key ─────────────────────────────────────────────────────────────
+document.getElementById('urlInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') trackProduct();
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────
+loadTrackedList();
+</script>
+</body>
+</html>
